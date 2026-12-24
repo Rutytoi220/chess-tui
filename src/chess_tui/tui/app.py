@@ -1329,7 +1329,7 @@ class ChessTuiApp(App[None]):
         cmd = parts[0].lower()
         args = parts[1:]
 
-        if cmd in ("q", "quit", "exit"):
+        if cmd in ("q", "q!", "wq", "wq!", "x", "quit", "exit"):
             self.exit()
         elif cmd == "theme":
             if not args:
