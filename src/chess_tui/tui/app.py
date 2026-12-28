@@ -447,10 +447,21 @@ class ChessTuiApp(App[None]):
         return msg
 
     def open_default_browser_tab(self, url: str = "https://www.chess.com/play/online") -> tuple[bool, str]:
-        """Open a Chess.com URL as a new tab in the user's already-running default browser."""
+        """Open a Chess.com URL as a new tab in the configured browser (e.g. Floorp) or system default."""
+        binary = find_browser_binary(self.config.bridge.browser_binary)
         try:
-            webbrowser.open_new_tab(url)
-            msg = f"Opened {url} in your default browser"
+            if binary:
+                subprocess.Popen(
+                    [binary, "--new-tab", url],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                name = Path(binary).name
+                msg = f"Opened {url} in {name}"
+            else:
+                webbrowser.open_new_tab(url)
+                msg = f"Opened {url} in your default browser"
             self._set_status(msg)
             self._log(msg)
             return True, msg
@@ -1259,16 +1270,7 @@ class ChessTuiApp(App[None]):
             url = links["game_url"]
         else:
             url = links["lichess_analysis_url"]
-        try:
-            webbrowser.open(url)
-            msg = f"Opened {url}"
-            self._set_status(msg)
-            self._log(msg)
-            return True, msg
-        except Exception as exc:
-            msg = f"Failed to open browser: {exc}"
-            self._set_status(msg)
-            return False, msg
+        return self.open_default_browser_tab(url)
 
     async def fetch_latest_pubapi_pgn(self) -> tuple[bool, str]:
         """Fetch official PGN & URL for the latest finished game via Chess.com PubAPI."""
