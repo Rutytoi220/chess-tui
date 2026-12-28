@@ -77,15 +77,14 @@ class AccountsScreen(VimModalScreen):
             yield Label("CHESS.COM MULTI-ACCOUNT LOGIN & BRIDGE", classes="title")
             with VerticalScroll():
                 yield Static(
-                    "Recommended for your real Floorp window: click 'Open Chess.com Tab' below (load the\n"
-                    f"extension once via about:debugging -> {ext_path}/manifest.json).\n"
-                    f"Extension WS Bridge: ws://127.0.0.1:{ws_port} ({ws_clients} connected)\n"
-                    "Or manage isolated Floorp/Chromium profiles in the table below.",
+                    "Click 'Open Chess.com' below to open a tab in your browser.\n"
+                    f"To sync that tab, load the extension once via about:debugging → {ext_path}/manifest.json\n"
+                    f"Extension WS Bridge: ws://127.0.0.1:{ws_port} ({ws_clients} connected)",
                     classes="hint_box",
                 )
                 with Horizontal(classes="row"):
-                    yield Button("Open Chess.com Tab (Real Browser)", id="btn_open_real_tab", variant="success")
-                    yield Button("Open Login Tab", id="btn_open_login_tab")
+                    yield Button("Open Chess.com", id="btn_open_real_tab", variant="success")
+                    yield Button("Open Login", id="btn_open_login_tab")
                 yield DataTable(id="accounts_table", cursor_type="row")
 
                 with Horizontal(classes="row"):
