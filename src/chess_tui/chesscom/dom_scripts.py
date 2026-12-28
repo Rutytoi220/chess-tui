@@ -413,6 +413,7 @@ def build_select_time_control_js(time_control: str) -> str:
     return r.width > 20 && r.height > 15 && st.visibility !== "hidden" && st.display !== "none";
   }};
   const centerOf = el => {{
+    try {{ el.scrollIntoView({{ block: "center", behavior: "instant" }}); }} catch (_) {{}}
     const r = el.getBoundingClientRect();
     return {{ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }};
   }};
@@ -473,6 +474,7 @@ def build_click_play_button_js() -> str:
     return r.width >= 40 && r.height >= 20 && st.visibility !== "hidden" && st.display !== "none";
   };
   const centerOf = el => {
+    try { el.scrollIntoView({ block: "center", behavior: "instant" }); } catch (_) {}
     const r = el.getBoundingClientRect();
     return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
   };

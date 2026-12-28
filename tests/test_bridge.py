@@ -117,9 +117,22 @@ def test_launch_floorp_uses_gecko_bidi_flags_and_profile(tmp_path: Path, monkeyp
     assert user_js.exists()
     assert 'permissions.default.image", 2' in user_js.read_text(encoding="utf-8")
 
-    # Floorp session cookie detection checks floorp/cookies.sqlite
+    # Floorp session cookie detection checks authenticated chess.com cookies in cookies.sqlite
+    import sqlite3
+
     assert mgr.has_saved_session(acc) is False
-    (Path(acc.profile_dir) / "floorp" / "cookies.sqlite").write_bytes(b"sqlite")
+    db_path = Path(acc.profile_dir) / "floorp" / "cookies.sqlite"
+    con = sqlite3.connect(db_path)
+    con.execute("CREATE TABLE moz_cookies (name TEXT, host TEXT)")
+    con.execute("INSERT INTO moz_cookies VALUES ('visitorid', 'www.chess.com')")
+    con.commit()
+    con.close()
+    assert mgr.has_saved_session(acc) is False
+
+    con = sqlite3.connect(db_path)
+    con.execute("INSERT INTO moz_cookies VALUES ('PHPSESSID', '.chess.com')")
+    con.commit()
+    con.close()
     assert mgr.has_saved_session(acc) is True
 
 

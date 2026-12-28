@@ -207,7 +207,26 @@ class AccountManager:
             return bool(account.last_login_at)
         prof = Path(account.profile_dir)
         if account.backend == "bidi":
-            return (prof / "floorp" / "cookies.sqlite").exists() or (prof / "cookies.sqlite").exists()
+            for db_path in (prof / "floorp" / "cookies.sqlite", prof / "cookies.sqlite"):
+                if not db_path.exists():
+                    continue
+                try:
+                    import sqlite3
+
+                    con = sqlite3.connect(f"file:{db_path}?mode=ro&immutable=1", uri=True)
+                    try:
+                        rows = con.execute(
+                            "SELECT name FROM moz_cookies WHERE host LIKE '%chess.com%'"
+                        ).fetchall()
+                    finally:
+                        con.close()
+                    names = {str(r[0]) for r in rows}
+                    return bool(
+                        names & {"PHPSESSID", "CHESSCOM_REMEMBERME", "CHESSCOM_LOGIN", "chesscom_rememberme"}
+                    )
+                except Exception:
+                    return False
+            return False
         if account.last_login_at:
             return True
         return (prof / "Default" / "Cookies").exists() or (prof / "Default" / "Network" / "Cookies").exists()

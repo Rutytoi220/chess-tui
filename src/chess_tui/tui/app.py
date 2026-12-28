@@ -584,7 +584,11 @@ class ChessTuiApp(App[None]):
         if self._is_searching_match:
             self._set_status("Searching Chess.com for an opponent...")
         elif self._in_lobby_preview:
-            self._set_status("In Chess.com lobby (not in a game yet) — press Ctrl+P to Start Match")
+            bot_name = str((snapshot.get("bottomPlayer") or {}).get("username") or "").strip().lower()
+            if bot_name == "player" and not logged_user:
+                self._set_status("Not signed in to Chess.com — run :showbrowser to log in once")
+            else:
+                self._set_status("In Chess.com lobby (not in a game yet) — press Ctrl+P to Start Match")
         elif self.game_state.game_over:
             self._set_status(
                 f"Game Over: {self.game_state.result_text} ({self.game_state.result_reason}) • ^E Share/PGN • :rematch"
