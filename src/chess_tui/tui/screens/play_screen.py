@@ -87,7 +87,8 @@ class PlayScreen(VimModalScreen):
                 yield Static(conn_msg, id="play_conn_banner")
                 if not is_connected:
                     with Horizontal(classes="row"):
-                        yield Button("Login / Connect Chess.com [Ctrl+A]", id="btn_open_accounts", variant="warning")
+                        yield Button("Open Chess.com Tab (Real Browser)", id="btn_open_real_tab", variant="success")
+                        yield Button("Accounts / Bridge [Ctrl+A]", id="btn_open_accounts", variant="warning")
 
                 yield Label("Chess.com Live Matchmaking (Connected Browser)", classes="sec")
                 with Horizontal(classes="row"):
@@ -129,6 +130,11 @@ class PlayScreen(VimModalScreen):
 
         if bid == "btn_close":
             self.dismiss(None)
+            return
+
+        if bid == "btn_open_real_tab":
+            _, msg = tui.open_default_browser_tab("https://www.chess.com/play/online")
+            status.update(msg)
             return
 
         if bid == "btn_open_accounts":

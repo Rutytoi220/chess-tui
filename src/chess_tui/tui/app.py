@@ -446,6 +446,19 @@ class ChessTuiApp(App[None]):
         self._log(msg)
         return msg
 
+    def open_default_browser_tab(self, url: str = "https://www.chess.com/play/online") -> tuple[bool, str]:
+        """Open a Chess.com URL as a new tab in the user's already-running default browser."""
+        try:
+            webbrowser.open_new_tab(url)
+            msg = f"Opened {url} in your default browser"
+            self._set_status(msg)
+            self._log(msg)
+            return True, msg
+        except Exception as exc:
+            msg = f"Failed to open browser tab: {exc}"
+            self._set_status(msg)
+            return False, msg
+
     async def navigate_chesscom(self, url: str) -> bool:
         if self.cdp_bridge and self.cdp_bridge.connected:
             await self.cdp_bridge.navigate(url)
@@ -1444,6 +1457,17 @@ class ChessTuiApp(App[None]):
                 self.push_screen(PlayScreen())
         elif cmd == "login":
             self.push_screen(AccountsScreen())
+        elif cmd == "tab":
+            target = args[0].lower() if args else "play"
+            if target == "login":
+                url = "https://www.chess.com/login"
+            elif target in ("play", "online"):
+                url = "https://www.chess.com/play/online"
+            elif target.startswith("http"):
+                url = args[0]
+            else:
+                url = "https://www.chess.com/play/online"
+            self.open_default_browser_tab(url)
         elif cmd == "headless":
             target = args[0] if args else (self.active_account_alias or self.config.default_account or "main")
             _, msg = await self.connect_account(target, headless=True, force_relaunch=True)

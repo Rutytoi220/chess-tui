@@ -77,12 +77,15 @@ class AccountsScreen(VimModalScreen):
             yield Label("CHESS.COM MULTI-ACCOUNT LOGIN & BRIDGE", classes="title")
             with VerticalScroll():
                 yield Static(
-                    "Each account gets an isolated Chromium profile directory so you can stay logged into\n"
-                    "multiple Chess.com accounts at once. Sign in directly in the visible browser window\n"
-                    "(supports passwords, 2FA, Google/Apple SSO, and any verification prompt).\n"
-                    f"Extension WS Bridge: ws://127.0.0.1:{ws_port} ({ws_clients} connected) | Folder: {ext_path}",
+                    "Recommended for your real Floorp window: click 'Open Chess.com Tab' below (load the\n"
+                    f"extension once via about:debugging -> {ext_path}/manifest.json).\n"
+                    f"Extension WS Bridge: ws://127.0.0.1:{ws_port} ({ws_clients} connected)\n"
+                    "Or manage isolated Floorp/Chromium profiles in the table below.",
                     classes="hint_box",
                 )
+                with Horizontal(classes="row"):
+                    yield Button("Open Chess.com Tab (Real Browser)", id="btn_open_real_tab", variant="success")
+                    yield Button("Open Login Tab", id="btn_open_login_tab")
                 yield DataTable(id="accounts_table", cursor_type="row")
 
                 with Horizontal(classes="row"):
@@ -143,6 +146,16 @@ class AccountsScreen(VimModalScreen):
 
         if bid == "btn_close":
             self.dismiss(None)
+            return
+
+        if bid == "btn_open_real_tab":
+            _, msg = tui.open_default_browser_tab("https://www.chess.com/play/online")
+            self._set_feedback(msg)
+            return
+
+        if bid == "btn_open_login_tab":
+            _, msg = tui.open_default_browser_tab("https://www.chess.com/login")
+            self._set_feedback(msg)
             return
 
         if bid in ("btn_add_login", "btn_add_only"):
