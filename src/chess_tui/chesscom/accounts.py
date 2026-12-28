@@ -222,7 +222,14 @@ class AccountManager:
                         con.close()
                     names = {str(r[0]) for r in rows}
                     return bool(
-                        names & {"PHPSESSID", "CHESSCOM_REMEMBERME", "CHESSCOM_LOGIN", "chesscom_rememberme"}
+                        names
+                        & {
+                            "ACCESS_TOKEN",
+                            "PHPSESSID",
+                            "CHESSCOM_REMEMBERME",
+                            "CHESSCOM_LOGIN",
+                            "chesscom_rememberme",
+                        }
                     )
                 except Exception:
                     return False

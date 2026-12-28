@@ -131,8 +131,14 @@ class BidiBridge:
         fut: asyncio.Future[dict[str, Any]] = loop.create_future()
         self._pending[cmd_id] = fut
         payload = {"id": cmd_id, "method": method, "params": params or {}}
-        await self._ws.send(json.dumps(payload))
-        res = await asyncio.wait_for(fut, timeout=timeout)
+        try:
+            await self._ws.send(json.dumps(payload))
+            res = await asyncio.wait_for(fut, timeout=timeout)
+        except Exception as exc:
+            self._pending.pop(cmd_id, None)
+            if "closed" in exc.__class__.__name__.lower() or "closed" in str(exc).lower():
+                self._connected = False
+            raise RuntimeError(f"Browser connection closed ({exc.__class__.__name__})") from exc
         if res.get("type") == "error":
             raise RuntimeError(str(res.get("message") or res.get("error") or res))
         return res.get("result", {})

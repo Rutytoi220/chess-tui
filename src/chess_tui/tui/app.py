@@ -485,16 +485,19 @@ class ChessTuiApp(App[None]):
     async def start_chesscom_match(self, time_control: str = "") -> tuple[bool, str]:
         """Navigate to chess.com/play/online, wait for controls, and launch a live game."""
         if self.cdp_bridge and self.cdp_bridge.connected:
-            state = await self.cdp_bridge.read_state()
-            cur_url = str((state or {}).get("url") or "")
-            if "/play/online" not in cur_url:
-                await self.cdp_bridge.navigate("https://www.chess.com/play/online")
-                for _ in range(12):
-                    await asyncio.sleep(0.35)
-                    probe = await self.cdp_bridge.eval_js(build_click_play_button_js())
-                    if isinstance(probe, dict) and probe.get("ok"):
-                        break
-            ok, msg = await self.cdp_bridge.start_match(time_control)
+            try:
+                state = await self.cdp_bridge.read_state()
+                cur_url = str((state or {}).get("url") or "")
+                if "/play/online" not in cur_url:
+                    await self.cdp_bridge.navigate("https://www.chess.com/play/online")
+                    for _ in range(12):
+                        await asyncio.sleep(0.35)
+                        probe = await self.cdp_bridge.eval_js(build_click_play_button_js())
+                        if isinstance(probe, dict) and probe.get("ok"):
+                            break
+                ok, msg = await self.cdp_bridge.start_match(time_control)
+            except Exception as exc:
+                ok, msg = False, f"Browser disconnected ({exc}) — reconnect with Ctrl+A"
             self._set_status(msg)
             self._log(msg)
             return ok, msg
