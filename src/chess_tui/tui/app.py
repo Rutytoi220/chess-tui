@@ -21,7 +21,8 @@ from textual.app import App, ComposeResult
 from textual.containers import Container
 from textual.widgets import Static
 
-from chess_tui.chesscom.accounts import AccountManager
+from chess_tui.chesscom.accounts import AccountManager, find_browser_binary, is_gecko_browser
+from chess_tui.chesscom.bidi_bridge import BidiBridge
 from chess_tui.chesscom.cdp_bridge import CdpBridge
 from chess_tui.chesscom.dom_scripts import build_click_play_button_js
 from chess_tui.chesscom.pubapi import ArchivedGame, ChessComPubApi
@@ -102,7 +103,7 @@ class ChessTuiApp(App[None]):
         self.active_username: str = ""
         self._in_lobby_preview: bool = False
         self._is_searching_match: bool = False
-        self.cdp_bridge: CdpBridge | None = None
+        self.cdp_bridge: CdpBridge | BidiBridge | None = None
         self.ws_bridge = ExtensionWsBridge(
             host=self.config.bridge.extension_ws_host,
             port=self.config.bridge.extension_ws_port,
@@ -261,7 +262,8 @@ class ChessTuiApp(App[None]):
             return "Chess.com Game Replay (PubAPI)"
         if self.cdp_bridge and self.cdp_bridge.connected:
             user = self.active_username or self.active_account_alias
-            return f"LIVE CDP • {user}"
+            proto = getattr(self.cdp_bridge, "backend_label", "CDP")
+            return f"LIVE {proto} • {user}"
         if self.ws_bridge.client_count > 0:
             user = self.active_username or "Browser Tab"
             return f"LIVE EXT • {user}"
@@ -372,7 +374,10 @@ class ChessTuiApp(App[None]):
             elif mode == "visible":
                 use_headless = False
             else:
-                use_headless = self.account_manager.has_saved_session(acc) and "/login" not in start_url
+                target_bin = find_browser_binary(self.config.bridge.browser_binary)
+                switching_to_gecko = is_gecko_browser(target_bin) and acc.backend != "bidi"
+                has_session = False if switching_to_gecko else self.account_manager.has_saved_session(acc)
+                use_headless = has_session and "/login" not in start_url
         else:
             use_headless = headless
 
@@ -391,16 +396,17 @@ class ChessTuiApp(App[None]):
         if self.cdp_bridge is not None:
             await self.cdp_bridge.disconnect()
 
-        bridge = CdpBridge(
+        bridge_cls = BidiBridge if acc.backend == "bidi" else CdpBridge
+        bridge = bridge_cls(
             port=acc.cdp_port,
             poll_interval_ms=self.config.bridge.cdp_poll_interval_ms,
             move_method=self.config.bridge.move_dispatch_method,
             click_delay_ms=self.config.bridge.click_delay_ms,
             block_heavy_assets=self.config.bridge.block_heavy_assets,
         )
-        # Retry briefly while freshly launched Chromium opens its CDP port
+        # Retry briefly while freshly launched browser opens its remote debugging port
         last_err: Exception | None = None
-        for _ in range(18):
+        for _ in range(24):
             try:
                 page_url = await bridge.connect(on_state=self._on_bridge_state)
                 self.cdp_bridge = bridge
@@ -412,14 +418,15 @@ class ChessTuiApp(App[None]):
                 if force_nav and start_url not in page_url:
                     await bridge.navigate(start_url)
                 mode_tag = "headless" if use_headless else "visible"
-                self._log(f"Connected CDP '{acc.alias}' ({mode_tag})")
+                proto = getattr(bridge, "backend_label", "CDP")
+                self._log(f"Connected {proto} '{acc.alias}' ({mode_tag})")
                 self.sync_ui()
-                return True, f"Connected '{acc.alias}' ({mode_tag}) on CDP port {acc.cdp_port}"
+                return True, f"Connected '{acc.alias}' ({mode_tag}) on {proto} port {acc.cdp_port}"
             except Exception as exc:
                 last_err = exc
                 await asyncio.sleep(0.35)
 
-        return False, f"Launched browser, but CDP connection timed out ({last_err})"
+        return False, f"Launched browser, but connection timed out ({last_err})"
 
     async def disconnect_browser(self, *, stop_process: bool = True) -> str:
         """Disconnect CDP and optionally terminate the background Chromium process to free RAM."""

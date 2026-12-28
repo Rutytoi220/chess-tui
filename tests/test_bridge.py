@@ -81,6 +81,48 @@ def test_launch_browser_builds_low_ram_headless_flags(tmp_path: Path, monkeypatc
     assert acc.last_mode == "headless"
 
 
+def test_launch_floorp_uses_gecko_bidi_flags_and_profile(tmp_path: Path, monkeypatch):
+    captured_cmds: list[list[str]] = []
+
+    class DummyProc:
+        pid = 888888
+
+        def poll(self):
+            return 0
+
+        def terminate(self):
+            pass
+
+    def fake_popen(cmd, **kwargs):
+        captured_cmds.append(cmd)
+        return DummyProc()
+
+    monkeypatch.setattr("chess_tui.chesscom.accounts.find_browser_binary", lambda _: "/usr/bin/floorp")
+    monkeypatch.setattr("chess_tui.chesscom.accounts.subprocess.Popen", fake_popen)
+
+    mgr = AccountManager(data_dir=tmp_path)
+    acc = mgr.add_account("main")
+    ok, msg = mgr.launch_browser(acc, headless=True, disable_images=True)
+    assert ok is True
+    assert "BiDi port" in msg
+    assert acc.backend == "bidi"
+    cmd = captured_cmds[0]
+    assert cmd[0] == "/usr/bin/floorp"
+    assert "-no-remote" in cmd
+    assert "-profile" in cmd
+    assert "--headless" in cmd
+    assert f"--remote-debugging-port={acc.cdp_port}" in cmd
+
+    user_js = Path(acc.profile_dir) / "floorp" / "user.js"
+    assert user_js.exists()
+    assert 'permissions.default.image", 2' in user_js.read_text(encoding="utf-8")
+
+    # Floorp session cookie detection checks floorp/cookies.sqlite
+    assert mgr.has_saved_session(acc) is False
+    (Path(acc.profile_dir) / "floorp" / "cookies.sqlite").write_bytes(b"sqlite")
+    assert mgr.has_saved_session(acc) is True
+
+
 def test_dom_script_builders():
     assert "wc-chess-board" in READ_STATE_JS
     assert "isLobbyPreview" in READ_STATE_JS

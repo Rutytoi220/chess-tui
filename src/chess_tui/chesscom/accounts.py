@@ -18,6 +18,10 @@ from chess_tui.config.manager import default_data_dir
 
 
 BROWSER_CANDIDATES = (
+    "floorp",
+    "librewolf",
+    "firefox",
+    "zen-browser",
     "chromium",
     "chromium-browser",
     "google-chrome",
@@ -27,6 +31,25 @@ BROWSER_CANDIDATES = (
     "vivaldi",
     "microsoft-edge",
 )
+
+GECKO_BROWSER_NAMES = (
+    "floorp",
+    "firefox",
+    "librewolf",
+    "waterfox",
+    "zen",
+    "zen-browser",
+    "icecat",
+    "mullvad-browser",
+)
+
+
+def is_gecko_browser(binary: str | None) -> bool:
+    """Return True if `binary` is a Firefox / Floorp (Gecko / WebDriver BiDi) browser."""
+    if not binary:
+        return False
+    name = Path(binary).name.lower()
+    return any(tag in name for tag in GECKO_BROWSER_NAMES)
 
 
 @dataclass
@@ -45,7 +68,7 @@ class ChessComAccount:
 
 
 def find_browser_binary(preferred: str = "auto") -> str | None:
-    """Locate an installed Chromium-family browser binary supporting CDP."""
+    """Locate an installed browser binary (prefers Floorp/Firefox BiDi, then Chromium CDP)."""
     if preferred and preferred != "auto":
         found = shutil.which(preferred)
         if found:
@@ -180,11 +203,13 @@ class AccountManager:
 
     def has_saved_session(self, account: ChessComAccount) -> bool:
         """Return True if this account has previously logged in / stored browser cookies."""
+        if not account.profile_dir:
+            return bool(account.last_login_at)
+        prof = Path(account.profile_dir)
+        if account.backend == "bidi":
+            return (prof / "floorp" / "cookies.sqlite").exists() or (prof / "cookies.sqlite").exists()
         if account.last_login_at:
             return True
-        if not account.profile_dir:
-            return False
-        prof = Path(account.profile_dir)
         return (prof / "Default" / "Cookies").exists() or (prof / "Default" / "Network" / "Cookies").exists()
 
     def stop_browser(self, alias: str) -> bool:
@@ -259,14 +284,59 @@ class AccountManager:
         if not binary:
             return (
                 False,
-                "No Chromium-based browser found (tried chromium, google-chrome, brave). "
-                "Install Chromium or use the Browser Extension bridge in extension/.",
+                "No supported browser found (tried floorp, librewolf, firefox, chromium, google-chrome, brave). "
+                "Install Floorp or Chromium, or use the Browser Extension bridge in extension/.",
             )
 
         profile_path = Path(account.profile_dir or (self.profiles_root / account.alias))
         profile_path.mkdir(parents=True, exist_ok=True)
         if not account.profile_dir:
             account.profile_dir = str(profile_path)
+
+        if is_gecko_browser(binary):
+            gecko_profile = profile_path / "floorp"
+            gecko_profile.mkdir(parents=True, exist_ok=True)
+            # Write minimal privacy & optional headless image prefs while keeping cookies persistent
+            prefs_lines = [
+                'user_pref("toolkit.telemetry.enabled", false);',
+                'user_pref("datareporting.healthreport.uploadEnabled", false);',
+                'user_pref("browser.shell.checkDefaultBrowser", false);',
+                'user_pref("browser.tabs.warnOnClose", false);',
+                'user_pref("browser.sessionstore.resume_from_crash", false);',
+                'user_pref("media.volume_scale", "0.0");',
+                f'user_pref("permissions.default.image", {2 if (headless and disable_images) else 1});',
+            ]
+            (gecko_profile / "user.js").write_text("\n".join(prefs_lines) + "\n", encoding="utf-8")
+
+            cmd = [
+                binary,
+                "-no-remote",
+                "-profile",
+                str(gecko_profile),
+                f"--remote-debugging-port={account.cdp_port}",
+            ]
+            if headless:
+                cmd.extend(["--headless", "--width=1280", "--height=900"])
+            if extra_args:
+                cmd.extend(extra_args)
+            cmd.append(start_url)
+
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            self._processes[account.alias] = proc
+            account.backend = "bidi"
+            account.last_pid = proc.pid
+            account.last_mode = "headless" if headless else "visible"
+            self.save()
+            mode_lbl = "low-RAM headless" if headless else "visible"
+            return (
+                True,
+                f"Launched {Path(binary).name} ({mode_lbl}) for '{account.alias}' on BiDi port {account.cdp_port}",
+            )
 
         # Clean up stale Chromium SingletonLock if no live process owns this profile
         lock_file = profile_path / "SingletonLock"
@@ -290,7 +360,7 @@ class AccountManager:
             except OSError:
                 pass
 
-        cmd: list[str] = [
+        cmd = [
             binary,
             f"--user-data-dir={profile_path}",
             f"--remote-debugging-port={account.cdp_port}",
@@ -326,6 +396,7 @@ class AccountManager:
             start_new_session=True,
         )
         self._processes[account.alias] = proc
+        account.backend = "cdp"
         account.last_pid = proc.pid
         account.last_mode = "headless" if headless else "visible"
         self.save()

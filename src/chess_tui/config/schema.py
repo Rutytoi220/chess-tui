@@ -139,7 +139,7 @@ class BridgeConfig:
 
     # Contact email or identifier included in official Chess.com PubAPI User-Agent header
     pubapi_user_agent: str = "chess-tui/0.1.0 (https://github.com/Rutytoi220/chess-tui)"
-    # Preferred browser binary for managed accounts ("auto", "chromium", "google-chrome", "brave", or path)
+    # Preferred browser binary for managed accounts ("auto" prefers floorp/firefox BiDi, then chromium CDP)
     browser_binary: str = "auto"
     # "auto" (visible for first login, stripped low-RAM headless once logged in), "headless", or "visible"
     browser_mode: str = "auto"
