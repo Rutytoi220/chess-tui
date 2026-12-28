@@ -246,12 +246,17 @@ class BidiBridge:
 
         p1 = coords["from"]
         p2 = coords["to"]
-        if self.move_method == "drag":
-            await self._mouse_drag(p1["x"], p1["y"], p2["x"], p2["y"])
-        else:
-            await self._mouse_click(p1["x"], p1["y"])
-            await asyncio.sleep(self.click_delay_ms / 1000.0)
-            await self._mouse_click(p2["x"], p2["y"])
+        try:
+            if self.move_method == "drag":
+                await self._mouse_drag(p1["x"], p1["y"], p2["x"], p2["y"])
+            else:
+                await self._mouse_click(p1["x"], p1["y"])
+                await asyncio.sleep(self.click_delay_ms / 1000.0)
+                await self._mouse_click(p2["x"], p2["y"])
+        except RuntimeError as exc:
+            if "out of bounds" in str(exc).lower():
+                return False, "Board square outside Floorp viewport — maximize Floorp or run :headless"
+            raise
 
         if promotion:
             for _ in range(8):
@@ -285,21 +290,46 @@ class BidiBridge:
 
     async def start_match(self, time_control: str = "") -> tuple[bool, str]:
         """Select a time control (if given) and click Play via genuine BiDi mouse events."""
+        async def _safe_click(x: int, y: int) -> bool:
+            try:
+                await self._mouse_click(x, y)
+                return True
+            except RuntimeError as exc:
+                if "out of bounds" in str(exc).lower():
+                    return False
+                raise
+
+        async def _js_click_at(x: int, y: int) -> bool:
+            res = await self.eval_js(
+                f"(() => {{ const el = document.elementFromPoint({x}, {y}); "
+                "if (el && el.click) { el.click(); return true; } return false; })()"
+            )
+            return bool(res)
+
         if time_control:
             res = await self.eval_js(build_select_time_control_js(time_control))
             if isinstance(res, dict) and res.get("action") == "open_selector" and "x" in res:
-                await self._mouse_click(int(res["x"]), int(res["y"]))
+                tx, ty = int(res["x"]), int(res["y"])
+                if not await _safe_click(tx, ty):
+                    await _js_click_at(tx, ty)
                 await asyncio.sleep(0.35)
                 res = await self.eval_js(build_select_time_control_js(time_control))
             if isinstance(res, dict) and res.get("action") == "pick" and "x" in res:
-                await self._mouse_click(int(res["x"]), int(res["y"]))
+                tx, ty = int(res["x"]), int(res["y"])
+                if not await _safe_click(tx, ty):
+                    await _js_click_at(tx, ty)
                 await asyncio.sleep(0.25)
 
         play_res = await self.eval_js(build_click_play_button_js())
         if isinstance(play_res, dict) and play_res.get("alreadySearching"):
             return True, "Already searching for a Chess.com opponent..."
         if isinstance(play_res, dict) and play_res.get("ok") and "x" in play_res:
-            await self._mouse_click(int(play_res["x"]), int(play_res["y"]))
+            px, py = int(play_res["x"]), int(play_res["y"])
+            clicked = await _safe_click(px, py)
+            if not clicked:
+                clicked = await _js_click_at(px, py)
+            if not clicked:
+                return False, "Button is outside Floorp viewport — maximize Floorp or run :headless"
             await asyncio.sleep(0.25)
             label = time_control or "default"
             return True, f"Clicked '{play_res.get('clicked', 'play')}' ({label}) — waiting for match..."

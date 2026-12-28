@@ -278,6 +278,7 @@ def build_square_coords_js(from_sq: str, to_sq: str) -> str:
   const args = {payload};
   const board = document.querySelector("wc-chess-board, chess-board, .board");
   if (!board) return {{ ok: false, error: "No Chess.com board found on page" }};
+  try {{ board.scrollIntoView({{ block: "center", behavior: "instant" }}); }} catch (_) {{}}
   const rect = board.getBoundingClientRect();
   if (!rect || rect.width <= 0 || rect.height <= 0) {{
     return {{ ok: false, error: "Board has zero bounding rect" }};
